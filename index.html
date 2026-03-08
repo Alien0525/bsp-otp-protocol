@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>BSP 3-Party OTP Protocol</title>
+    <style>
+        :root {
+            --c-A: #3b82f6; --c-B: #ef4444; --c-C: #10b981;
+            --c-bsp: #f59e0b;
+            --c-empty: #f3f4f6; --c-border: #e5e7eb; --c-text: #374151;
+        }
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; padding: 20px; background: #f9fafb; color: var(--c-text); margin: 0; }
+        .container { max-width: 1300px; margin: 0 auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); }
+
+        /* HEADER */
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--c-border); padding-bottom: 15px; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
+        h1 { margin: 0; font-size: 22px; color: #111827; }
+        .subtitle { font-size: 12px; color: #6b7280; margin-top: 3px; font-weight: 400; }
+        .legend { display: flex; gap: 16px; font-size: 13px; font-weight: 600; align-items: center; flex-wrap: wrap; }
+        .legend-item { display: flex; align-items: center; gap: 5px; }
+        .dot { width: 11px; height: 11px; border-radius: 50%; }
+        .ctr { font-weight: 700; color: #111827; margin-left: 4px; font-size: 1.1em; min-width: 18px; }
+
+        /* CONTROLS */
+        .controls { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-end; background: #f8fafc; padding: 16px; border-radius: 8px; border: 1px solid var(--c-border); margin-bottom: 20px; }
+        .input-group { display: flex; flex-direction: column; gap: 4px; }
+        .input-group label { font-size: 11px; font-weight: 700; color: #6b7280; text-transform: uppercase; }
+        input[type="number"] { padding: 7px 9px; border: 1px solid #d1d5db; border-radius: 6px; width: 58px; font-size: 14px; }
+        .inp-A { border-left: 4px solid var(--c-A) !important; }
+        .inp-B { border-left: 4px solid var(--c-B) !important; }
+        .inp-C { border-left: 4px solid var(--c-C) !important; }
+        button { padding: 8px 18px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; height: 36px; transition: all 0.15s; font-size: 13px; }
+        .btn-run { background: #1f2937; color: white; }
+        .btn-run:hover { background: #374151; }
+        .btn-run:disabled { background: #9ca3af; cursor: not-allowed; }
+        .btn-reset { background: white; border: 1px solid #d1d5db; color: #374151; }
+        .btn-reset:hover { background: #f3f4f6; }
+        .divider { width: 1px; height: 38px; background: #e5e7eb; }
+
+        /* STATS */
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 20px; }
+        .stat-card { background: #eff6ff; padding: 12px 14px; border-radius: 8px; border-left: 5px solid var(--c-A); }
+        .stat-card h3 { margin: 0 0 4px 0; font-size: 11px; color: #1e40af; text-transform: uppercase; letter-spacing: 0.03em; }
+        .stat-card p  { margin: 0; font-size: 17px; font-weight: 700; color: #1e3a8a; }
+        .stat-card.bsp-card { background: #fffbeb; border-left-color: var(--c-bsp); }
+        .stat-card.bsp-card h3 { color: #92400e; }
+        .stat-card.bsp-card p  { color: #78350f; }
+
+        /* TUPLE DISPLAY */
+        .tuple-display-container {
+            display: flex; flex-direction: column; align-items: center; gap: 12px;
+            background: #e0e7ff; padding: 20px; border-radius: 8px; border: 1px solid #c7d2fe;
+            margin-bottom: 16px; box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+        .tuple-wrapper { font-size: 20px; font-weight: 700; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; }
+        .tuple-label { color: #374151; font-size: 24px; }
+        .tuple-item { 
+            padding: 6px 14px; border-radius: 8px; background: white; 
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05); border: 1px solid #e5e7eb;
+            display: flex; align-items: center; gap: 6px;
+        }
+        .tuple-item span.val { font-size: 22px; color: #111827; }
+        sub { vertical-align: sub; font-size: 0.7em; margin-left: 1px; }
+
+        .tuple-pl { border-bottom: 4px solid #2563eb; color: #2563eb; }
+        .tuple-jl { border-bottom: 4px solid #10b981; color: #10b981; }
+        .tuple-pml { border-bottom: 4px solid #8b5cf6; color: #8b5cf6; }
+        .tuple-pmr { border-bottom: 4px solid #d946ef; color: #d946ef; }
+        .tuple-jr { border-bottom: 4px solid #f59e0b; color: #f59e0b; }
+        .tuple-pr { border-bottom: 4px solid #ef4444; color: #ef4444; }
+        .tuple-comma { color: #9ca3af; font-size: 24px; }
+        
+        .config-badge {
+            background: #1e3a8a; color: white; padding: 6px 16px; border-radius: 20px; 
+            font-size: 15px; font-weight: 700; letter-spacing: 3px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        /* LAYOUT */
+        .layout-stack { display: flex; flex-direction: column; gap: 16px; margin-bottom: 16px; }
+
+        /* PAD GRID */
+        .grid-wrapper { background: #fff; border: 1px solid var(--c-border); border-radius: 8px; padding: 14px; overflow-y: auto; max-height: 420px; }
+        .section-label { font-size: 11px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 10px; }
+        .grid { display: flex; flex-wrap: wrap; gap: 3px; }
+        .pad {
+            width: 28px; height: 28px; background: var(--c-empty); border-radius: 4px; font-size: 9px;
+            display: flex; justify-content: center; align-items: center; color: #9ca3af; position: relative; transition: all 0.2s;
+        }
+        .pad.used-A { background: var(--c-A); color: white; font-weight: bold; border: 1px solid #2563eb; }
+        .pad.used-B { background: var(--c-B); color: white; font-weight: bold; border: 1px solid #dc2626; }
+        .pad.used-C { background: var(--c-C); color: white; font-weight: bold; border: 1px solid #059669; }
+        
+        /* GOLDEN HIGHLIGHT FOR ACTIVE JUMP SPOTS */
+        .pad.active-jump {
+            border: 3px solid #fbbf24 !important; 
+            box-shadow: 0 0 10px rgba(251, 191, 36, 0.8);
+            transform: scale(1.15);
+            z-index: 10;
+            color: #111827;
+            font-weight: bold;
+        }
+
+        /* DYNAMIC TREE PANEL */
+        .bsp-panel { background: #fff; border: 1px solid var(--c-border); border-radius: 8px; padding: 20px; overflow: hidden; position: relative; }
+        
+        #tree-container {
+            position: relative;
+            padding: 20px 0;
+            display: flex;
+            flex-direction: column;
+            gap: 40px;
+            min-height: 180px;
+        }
+
+        .tree-level {
+            position: relative;
+            height: 36px;
+            width: 100%;
+            z-index: 2;
+        }
+
+        .tree-node {
+            position: absolute;
+            top: 0;
+            transform: translateX(-50%);
+            width: 36px; height: 36px;
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: bold; font-size: 12px; color: white;
+            box-shadow: 0 3px 6px rgba(0,0,0,0.15);
+            border: 2px solid white;
+            transition: all 0.3s ease;
+        }
+
+        .tree-node.red { background-color: #ef4444; } /* Path taken / Parents / Abandoned */
+        .tree-node.green { background-color: #10b981; box-shadow: 0 0 12px rgba(16, 185, 129, 0.6); transform: translateX(-50%) scale(1.1); } /* Active Spots */
+
+        #tree-lines {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        /* LOG */
+        .log-container { 
+            background: #111827; color: #10b981; padding: 14px; 
+            height: 185px; min-height: 100px; max-height: 800px;
+            overflow-y: auto; font-family: monospace; border-radius: 8px; font-size: 12px; resize: vertical;
+        }
+        .log-entry { border-bottom: 1px solid #1f2937; padding: 2px 0; }
+        .log-err  { color: #f87171; font-weight: bold; }
+        .log-bsp  { color: var(--c-bsp); font-style: italic; }
+
+        /* MODAL */
+        .blocked-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 1000; }
+        .modal { background: white; padding: 28px; border-radius: 12px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.15); text-align: center; max-width: 420px; width: 100%; border: 2px solid #ef4444; }
+        .modal h1 { color: #ef4444; font-size: 30px; margin-bottom: 8px; }
+        .modal p  { color: #4b5563; margin-bottom: 16px; font-size: 15px; }
+        .modal-actions { display: flex; gap: 10px; justify-content: center; margin-top: 16px; }
+        .btn-view    { background: #4b5563; color: white; }
+        .btn-view:hover { background: #374151; }
+        .btn-restart { background: #ef4444; color: white; }
+        .btn-restart:hover { background: #dc2626; }
+        .blocked-stats-table { width: 100%; margin: 12px 0; border-collapse: collapse; font-size: 13px; }
+        .blocked-stats-table th { text-align: left; border-bottom: 1px solid #e5e7eb; padding: 4px; color: #6b7280; font-size: 11px; text-transform: uppercase; }
+        .blocked-stats-table td { padding: 7px 4px; border-bottom: 1px solid #f3f4f6; font-weight: 600; }
+        .blocked-row-A { color: var(--c-A); } .blocked-row-B { color: var(--c-B); } .blocked-row-C { color: var(--c-C); }
+    </style>
+</head>
+<body>
+
+<div id="blockedOverlay" class="blocked-overlay">
+    <div class="modal">
+        <h1>THE END</h1>
+        <p id="blockedMsg">Protocol Deadlock Detected.</p>
+        <table class="blocked-stats-table">
+            <thead><tr><th>Party</th><th>Pads Used</th><th>Blocked</th></tr></thead>
+            <tbody id="blockedTableBody"></tbody>
+        </table>
+        <div class="modal-actions">
+            <button class="btn-view" onclick="closePopup()">Close &amp; View Trace</button>
+            <button class="btn-restart" onclick="init()">↻ Restart</button>
+        </div>
+    </div>
+</div>
+
+<div class="container">
+    <div class="header">
+        <div>
+            <h1>BSP 3-Party OTP Protocol</h1>
+            <div class="subtitle">Dynamic state transition system over a static BSP tree</div>
+        </div>
+        <div class="legend">
+            <div class="legend-item"><div class="dot" style="background:var(--c-A)"></div> A <span id="ctr_A" class="ctr">0</span></div>
+            <div class="legend-item"><div class="dot" style="background:var(--c-C)"></div> C <span id="ctr_C" class="ctr">0</span></div>
+            <div class="legend-item"><div class="dot" style="background:var(--c-B)"></div> B <span id="ctr_B" class="ctr">0</span></div>
+            <div class="legend-item"><div class="tree-node green" style="position:relative; transform:none; width:20px;height:20px;font-size:8px;">J</div> Active Spot</div>
+            <div class="legend-item"><div class="tree-node red" style="position:relative; transform:none; width:20px;height:20px;font-size:8px;">X</div> Path Taken / Abandoned</div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <div class="input-group"><label>N (Pads)</label><input type="number" id="inpN" value="100"></div>
+        <div class="input-group"><label>d (Delay)</label><input type="number" id="inpD" value="5"></div>
+        <button class="btn-reset" onclick="init()">↻ Reset</button>
+        <div class="divider"></div>
+        <div class="input-group">
+            <label>Speed</label>
+            <input type="range" id="inpSpeedRange" min="0" max="200" value="150" oninput="updateSpeedLabel(this.value)" style="width:78px;height:34px;">
+            <input type="hidden" id="inpSpeed" value="50">
+        </div>
+        <div class="divider"></div>
+        <div class="input-group"><label style="color:var(--c-A)">Party A Count</label><input type="number" id="countA" value="0" min="0" class="inp-A"></div>
+        <div class="input-group"><label style="color:var(--c-C)">Party C Count</label><input type="number" id="countC" value="0" min="0" class="inp-C"></div>
+        <div class="input-group"><label style="color:var(--c-B)">Party B Count</label><input type="number" id="countB" value="0" min="0" class="inp-B"></div>
+        <button class="btn-run" id="btnRun" onclick="run()">▶ Run Batch</button>
+    </div>
+
+    <div class="stats">
+        <div class="stat-card"><h3>Batch / Time (t)</h3><p id="s_step">t = 0</p></div>
+        <div class="stat-card"><h3>Pad Usage</h3><p id="s_used">0 / 100</p></div>
+        <div class="stat-card"><h3>Wastage</h3><p id="s_waste">0 (0.0%)</p></div>
+        <div class="stat-card bsp-card"><h3>Total Jumps</h3><p id="s_jumps">0</p></div>
+    </div>
+
+    <div class="layout-stack">
+        
+        <div class="tuple-display-container">
+            <div class="tuple-wrapper">
+                <span class="tuple-label">S = (</span>
+                
+                <span class="tuple-item tuple-pl">P<sub>L</sub>: <span class="val" id="val-pl">-</span></span><span class="tuple-comma">,</span>
+                <span class="tuple-item tuple-jl">J<sub>L</sub>: <span class="val" id="val-jl">-</span></span><span class="tuple-comma">,</span>
+                <span class="tuple-item tuple-pml">P<sub>ML</sub>: <span class="val" id="val-pml">-</span></span><span class="tuple-comma">,</span>
+                <span class="tuple-item tuple-pmr">P<sub>MR</sub>: <span class="val" id="val-pmr">-</span></span><span class="tuple-comma">,</span>
+                <span class="tuple-item tuple-jr">J<sub>R</sub>: <span class="val" id="val-jr">-</span></span><span class="tuple-comma">,</span>
+                <span class="tuple-item tuple-pr">P<sub>R</sub>: <span class="val" id="val-pr">-</span></span>
+                
+                <span class="tuple-label">)</span>
+            </div>
+            <div class="config-badge" id="s_conf">A-C-B</div>
+        </div>
+
+        <div class="grid-wrapper">
+            <div class="section-label">Pad Array</div>
+            <div class="grid" id="grid"></div>
+        </div>
+        
+        <div class="bsp-panel">
+            <div class="section-label" style="position:relative; z-index:10;">Dynamic Path-Tracing BSP Tree</div>
+            <div id="tree-container">
+                <svg id="tree-lines"></svg>
+            </div>
+        </div>
+        
+        <div class="log-container" id="log"><div class="log-info">System Ready.</div></div>
+
+    </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+// GLOBAL STATE
+// ─────────────────────────────────────────────────────────────────────────────
+let globalTime        = 0;
+let sequenceCounter   = 0;
+let isProtocolBlocked = false;
+
+// THIS MAINTAINS THE HISTORY OF ALL CREATED NODES
+let historicalTreeNodes = new Map(); 
+
+function updateSpeedLabel(val) { document.getElementById('inpSpeed').value = 200 - val; }
+
+function buildGrid(n) {
+    const grid = document.getElementById('grid');
+    grid.innerHTML = '';
+    for (let i = 1; i <= n; i++) {
+        const el = document.createElement('div');
+        el.className = 'pad'; el.id = 'p-' + i; el.innerText = i;
+        grid.appendChild(el);
+    }
+}
+
+function markPadUsed(pos, party) {
+    const el = document.getElementById('p-' + pos);
+    if (!el) return;
+    el.className = 'pad used-' + party;
+    el.style.transform = 'scale(1.2)';
+    setTimeout(() => { if (el) el.style.transform = 'scale(1)'; }, 200);
+}
+
+function highlightJumpSpots(jl, jr) {
+    document.querySelectorAll('.pad.active-jump').forEach(el => el.classList.remove('active-jump'));
+    if (jl !== null) {
+        const elL = document.getElementById('p-' + jl);
+        if (elL) elL.classList.add('active-jump');
+    }
+    if (jr !== null) {
+        const elR = document.getElementById('p-' + jr);
+        if (elR) elR.classList.add('active-jump');
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// UI HELPERS (TUPLE & DYNAMIC TREE)
+// ─────────────────────────────────────────────────────────────────────────────
+function formatNull(val) {
+    return val !== null ? val : '<span style="color:#d1d5db;font-style:italic;font-size:18px">None</span>';
+}
+
+function updateTupleDisplay(t) {
+    if (!t) return;
+    document.getElementById('val-pl').innerHTML = formatNull(t.PL);
+    document.getElementById('val-jl').innerHTML = formatNull(t.JL);
+    document.getElementById('val-pml').innerHTML = formatNull(t.PML);
+    document.getElementById('val-pmr').innerHTML = formatNull(t.PMR);
+    document.getElementById('val-jr').innerHTML = formatNull(t.JR);
+    document.getElementById('val-pr').innerHTML = formatNull(t.PR);
+    
+    highlightJumpSpots(t.JL, t.JR);
+}
+
+// Generates the sequence of nodes from root to a target position
+function tracePath(target, n) {
+    if (!target) return [];
+    let lo = 0;
+    let hi = n + 1;
+    let curr = Math.floor((lo + hi) / 2);
+    const path = [];
+    
+    while (curr !== null) {
+        path.push(curr);
+        if (curr === target) break;
+        if (target < curr) hi = curr;
+        else lo = curr;
+        
+        let next = Math.floor((lo + hi) / 2);
+        if (next === curr) break;
+        curr = next;
+    }
+    return path;
+}
+
+function updateTreeUI(stats) {
+    if (!stats || !stats.state_tuple) return;
+    const n = parseInt(document.getElementById('inpN').value);
+    const container = document.getElementById('tree-container');
+    
+    const jl = stats.state_tuple.JL;
+    const jr = stats.state_tuple.JR;
+    const rootPos = Math.floor((n + 1) / 2);
+    
+    // 1. Ensure root exists in history
+    if (!historicalTreeNodes.has(rootPos)) {
+        historicalTreeNodes.set(rootPos, { pos: rootPos, level: 1, parent: null, status: 'red' });
+    }
+    
+    // 2. Default all historical nodes to red (they will turn green if they are currently active)
+    historicalTreeNodes.forEach(node => node.status = 'red');
+    
+    // 3. Calculate current paths
+    const leftPath = tracePath(jl, n);
+    const rightPath = tracePath(jr, n);
+    
+    // Helper to add newly discovered nodes to our persistent history
+    function addPathToHistory(path) {
+        for (let i = 0; i < path.length; i++) {
+            const pos = path[i];
+            const level = i + 1;
+            const parent = i > 0 ? path[i-1] : null;
+            
+            if (!historicalTreeNodes.has(pos)) {
+                historicalTreeNodes.set(pos, { pos, level, parent, status: 'red' });
+            }
+        }
+    }
+    
+    addPathToHistory(leftPath);
+    addPathToHistory(rightPath);
+    
+    // 4. Highlight the CURRENT active jump spots as green
+    if (jl !== null && historicalTreeNodes.has(jl)) historicalTreeNodes.get(jl).status = 'green';
+    if (jr !== null && historicalTreeNodes.has(jr)) historicalTreeNodes.get(jr).status = 'green';
+
+    // 5. Group nodes by level for rendering
+    const levels = {};
+    let maxLevel = 1;
+    for (const node of historicalTreeNodes.values()) {
+        if (!levels[node.level]) levels[node.level] = [];
+        levels[node.level].push(node);
+        maxLevel = Math.max(maxLevel, node.level);
+    }
+    
+    // 6. Build the DOM nodes
+    let html = `<svg id="tree-lines"></svg>`;
+    for (let i = 1; i <= maxLevel; i++) {
+        html += `<div class="tree-level" id="level-${i}">`;
+        if (levels[i]) {
+            levels[i].forEach(node => {
+                const leftPct = (node.pos / (n + 1)) * 100;
+                html += `<div class="tree-node ${node.status}" style="left: ${leftPct}%" id="tree-node-${node.pos}">${node.pos}</div>`;
+            });
+        }
+        html += `</div>`;
+    }
+    container.innerHTML = html;
+    
+    // 7. Draw the connecting lines
+    setTimeout(() => {
+        const svg = document.getElementById('tree-lines');
+        if (!svg) return;
+        let svgHtml = '';
+        
+        for (const node of historicalTreeNodes.values()) {
+            if (node.parent !== null) {
+                const p1 = node.parent;
+                const p2 = node.pos;
+                
+                const el1 = document.getElementById(`tree-node-${p1}`);
+                const el2 = document.getElementById(`tree-node-${p2}`);
+                if (!el1 || !el2) continue;
+                
+                const r1 = el1.getBoundingClientRect();
+                const r2 = el2.getBoundingClientRect();
+                const sR = svg.getBoundingClientRect();
+                
+                const x1 = r1.left + r1.width/2 - sR.left;
+                const y1 = r1.top + r1.height/2 - sR.top;
+                const x2 = r2.left + r2.width/2 - sR.left;
+                const y2 = r2.top + r2.height/2 - sR.top;
+                
+                // If the node is in the CURRENT path, solid line. Otherwise, gray dashed line.
+                const isActivePath = leftPath.includes(node.pos) || rightPath.includes(node.pos);
+                const stroke = isActivePath ? '#4b5563' : '#d1d5db';
+                const strokeWidth = isActivePath ? '3' : '2';
+                const dash = isActivePath ? 'none' : '5,5';
+                
+                svgHtml += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-dasharray="${dash}" />`;
+            }
+        }
+        
+        svg.innerHTML = svgHtml;
+    }, 50);
+}
+
+function updateStatsUI(s, configStr = null, isBlocked = false) {
+    if (!s) return;
+    const rem = s.total - s.used;
+    document.getElementById('s_used').innerText  = `${s.used} / ${s.total} (${rem} Left)`;
+    document.getElementById('s_waste').innerText = isBlocked ? `${s.wasted} (${s.efficiency.toFixed(1)}%)` : '0 (0.0%)';
+    if (configStr) document.getElementById('s_conf').innerText = configStr;
+    if (s.sent) {
+        document.getElementById('ctr_A').innerText = s.sent.A;
+        document.getElementById('ctr_B').innerText = s.sent.B;
+        document.getElementById('ctr_C').innerText = s.sent.C;
+    }
+    if (s.jumps !== undefined) document.getElementById('s_jumps').innerText = s.jumps;
+}
+
+function log(msg, type = '') {
+    const d = document.createElement('div');
+    d.innerText = msg; d.className = 'log-entry';
+    if (type === 'err')  d.classList.add('log-err');
+    if (type === 'info') d.classList.add('log-info');
+    if (type === 'bsp')  d.classList.add('log-bsp');
+    const l = document.getElementById('log');
+    l.appendChild(d); l.scrollTop = l.scrollHeight;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────────────────────────────────────
+async function init() {
+    const n = parseInt(document.getElementById('inpN').value);
+    const d = parseInt(document.getElementById('inpD').value);
+
+    globalTime = 0; sequenceCounter = 0; isProtocolBlocked = false;
+    historicalTreeNodes.clear(); // Reset the history on initialize
+
+    document.getElementById('blockedOverlay').style.display = 'none';
+    document.getElementById('btnRun').disabled = false;
+    document.getElementById('s_step').innerText = 't = 0';
+    document.getElementById('ctr_A').innerText = '0';
+    document.getElementById('ctr_B').innerText = '0';
+    document.getElementById('ctr_C').innerText = '0';
+    document.getElementById('s_jumps').innerText = '0';
+
+    buildGrid(n);
+    document.getElementById('log').innerHTML = '';
+    log('Initializing Protocol...', 'info');
+
+    try {
+        const res = await fetch('/init', { 
+            method: 'POST', 
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ n, d }) 
+        });
+        const data = await res.json();
+
+        if(data.state_tuple) updateTupleDisplay(data.state_tuple);
+        updateTreeUI(data.stats || data);
+
+        log(`Initialized: N=${n}, d=${d}`);
+        const initialConfig = data.config || "A-C-B"; 
+        updateStatsUI({ used: 0, total: n, wasted: 0, efficiency: 0, sent:{A:0,B:0,C:0}, jumps:0 }, initialConfig, false);
+    } catch(e) {
+        log('Error connecting to server. Make sure server.py is running!', 'err');
+    }
+}
+
+function closePopup() {
+    document.getElementById('blockedOverlay').style.display = 'none';
+    document.getElementById('btnRun').disabled = true;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RUN
+// ─────────────────────────────────────────────────────────────────────────────
+async function run() {
+    if (isProtocolBlocked) return;
+
+    const a = parseInt(document.getElementById('countA').value) || 0;
+    const c = parseInt(document.getElementById('countC').value) || 0;
+    const b = parseInt(document.getElementById('countB').value) || 0;
+    const n = parseInt(document.getElementById('inpN').value);
+    
+    const batch_size = a + b + c;
+    if (batch_size === 0) { log('Enter at least one message count.', 'err'); return; }
+
+    const probs = { 'A': a / batch_size, 'C': c / batch_size, 'B': b / batch_size };
+
+    const btn = document.getElementById('btnRun');
+    btn.disabled = true;
+    
+    // Time variable increments ONLY when clicking "Run Batch"
+    globalTime++;
+    document.getElementById('s_step').innerText = `t = ${globalTime}`;
+
+    try {
+        const res  = await fetch('/run', { 
+            method: 'POST', 
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ batch_size, probs }) 
+        });
+        const data = await res.json();
+
+        let currA = parseInt(document.getElementById('ctr_A').innerText);
+        let currB = parseInt(document.getElementById('ctr_B').innerText);
+        let currC = parseInt(document.getElementById('ctr_C').innerText);
+
+        for (const step of data.trace) {
+            const speed = Math.max(0, parseInt(document.getElementById('inpSpeed').value));
+
+            if (step.pad !== null) {
+                sequenceCounter++;
+                if (step.party === 'A') document.getElementById('ctr_A').innerText = ++currA;
+                if (step.party === 'B') document.getElementById('ctr_B').innerText = ++currB;
+                if (step.party === 'C') document.getElementById('ctr_C').innerText = ++currC;
+
+                document.getElementById('s_used').innerText = `${sequenceCounter} / ${n} (${n - sequenceCounter} Left)`;
+
+                markPadUsed(step.pad, step.party);
+                
+                if (step.state_tuple) updateTupleDisplay(step.state_tuple);
+                if (step.state_tuple) updateTreeUI({ state_tuple: step.state_tuple });
+                if (step.config) document.getElementById('s_conf').innerText = step.config;
+
+                if (step.is_bsp_jump) {
+                    log(`Batch ${globalTime}: \u25C6 BSP JUMP OCCURRED \u2192 Landed at node ${step.bsp_node}`, 'bsp');
+                }
+
+                log(`Batch ${globalTime}: Party ${step.party} secured Pad ${step.pad}`);
+
+            } else {
+                log(`Batch ${globalTime}: \u26A0 Party ${step.party} ATTEMPTED TO SEND BUT IS BLOCKED!`, 'err');
+            }
+
+            if (speed > 0) await new Promise(r => setTimeout(r, speed));
+        }
+
+        updateStatsUI(data.stats, data.trace[data.trace.length-1]?.config || null, data.blocked);
+
+        if (data.blocked) {
+            isProtocolBlocked = true;
+            btn.disabled = true;
+            const bp = data.blocked_party || 'Unknown';
+            log(`*** PROTOCOL HALTED: Party ${bp} blocked ***`, 'err');
+
+            const tbody  = document.getElementById('blockedTableBody');
+            tbody.innerHTML = '';
+            const counts = data.blocked_counts || {A:0, B:0, C:0};
+            ['A','C','B'].forEach(p => {
+                const row = document.createElement('tr');
+                row.className = `blocked-row-${p}`;
+                row.innerHTML = `<td>Party ${p}</td><td>${data.stats.sent[p]}</td><td>${counts[p]}</td>`;
+                tbody.appendChild(row);
+            });
+            document.getElementById('blockedMsg').innerText = `Simulation Halted. Deadlock triggered by Party ${bp}.`;
+            document.getElementById('blockedOverlay').style.display = 'flex';
+        } else {
+            btn.disabled = false;
+        }
+    } catch (e) {
+        log('Error communicating with server.', 'err');
+        btn.disabled = false;
+    }
+}
+
+window.onload = () => {
+    updateSpeedLabel(document.getElementById('inpSpeedRange').value);
+    init();
+};
+</script>
+
+</body>
+</html>
